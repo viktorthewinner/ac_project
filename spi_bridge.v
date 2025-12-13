@@ -20,7 +20,7 @@ always @(posedge clk or negedge rst_n) begin
         data_in <= 8'h00;
         data_out_reg <= 8'h00;
         byte_sync <= 1'b0;
-    end else if (cs_n) begin
+    end else if (cs_n == 1'b0) begin
         byte_sync <= 1'b0;
         
         data_in_next <= {data_in_next[6:0], mosi}; 

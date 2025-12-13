@@ -10,44 +10,51 @@ module pwm_gen (
     output reg pwm_out
 );
 
-wire align_left  = (functions[1] == 1'b0) && (functions[0] == 1'b0);
-wire align_right = (functions[1] == 1'b0) && (functions[0] == 1'b1);
-wire unaligned   = (functions[1] == 1'b1);
+localparam FUNCTION_ALIGN_LEFT           = 2'b00;
+localparam FUNCTION_ALIGN_RIGHT          = 2'b01;
+localparam FUNCTION_RANGE_BETWEEN_COMPARES = 2'b10;
+
+wire[1:0] func_mode = functions[1:0];
 
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         pwm_out <= 1'b0;
     end else if (!pwm_en) begin
     end else begin
-        if (align_left) begin
-            if (count_val == 16'h0000)
-                pwm_out <= 1'b1;
-            else if (count_val == compare1)
-                pwm_out <= 1'b0;
-            else if (count_val == period)
-                pwm_out <= 1'b1;
+        case (func_mode)
+            FUNCTION_ALIGN_LEFT: begin
+                if (count_val == 16'h0000)
+                    pwm_out <= 1'b1;
+                else if (count_val == compare1)
+                    pwm_out <= 1'b0;
+                else if (count_val == period)
+                    pwm_out <= 1'b1;
+            end
+            
+            FUNCTION_ALIGN_RIGHT: begin
+                if (count_val == 16'h0000)
+                    pwm_out <= 1'b0;
+                else if (count_val == compare1)
+                    pwm_out <= 1'b1;
+                else if (count_val == period)
+                    pwm_out <= 1'b0;
+            end
 
-        end else if (align_right) begin
-            if (count_val == 16'h0000)
+            FUNCTION_RANGE_BETWEEN_COMPARES: begin
+                if (count_val == 16'h0000)
+                    pwm_out <= 1'b0;
+                else if (count_val == compare1)
+                    pwm_out <= 1'b1;
+                else if (count_val == compare2)
+                    pwm_out <= 1'b0;
+                else if (count_val == period)
+                    pwm_out <= 1'b0;
+            end
+            
+            default: begin
                 pwm_out <= 1'b0;
-            else if (count_val == compare1)
-                pwm_out <= 1'b1;
-            else if (count_val == period)
-                pwm_out <= 1'b0;
-
-        end else if (unaligned) begin
-            if (count_val == 16'h0000)
-                pwm_out <= 1'b0;
-            else if (count_val == compare1)
-                pwm_out <= 1'b1;
-            else if (count_val == compare2)
-                pwm_out <= 1'b0;
-            else if (count_val == period)
-                pwm_out <= 1'b0;
-
-        end else begin
-            pwm_out <= 1'b0;
-        end
+            end
+        endcase
     end
 end
 
