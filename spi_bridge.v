@@ -1,46 +1,60 @@
 module spi_bridge (
+    // peripheral clock signals (nu îl mai folosim pentru SPI)
     input clk,
     input rst_n,
+
+    // SPI master facing signals
     input sclk,
     input cs_n,
     input mosi,
     output reg miso,
+
+    // internal facing
     output reg byte_sync,
-    output reg[7:0] data_in,
-    input[7:0] data_out
+    output reg [7:0] data_in,
+    input      [7:0] data_out
 );
 
-reg[2:0] bit_counter;
-reg[7:0] data_out_reg;
-reg[7:0] data_in_next;
+    reg [7:0] shifter_in;
+    reg [7:0] shifter_out;
+    reg [2:0] bit_cnt;
 
-always @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-        bit_counter <= 3'd0;
-        data_in <= 8'h00;
-        data_out_reg <= 8'h00;
-        byte_sync <= 1'b0;
-    end else if (cs_n == 1'b0) begin
-        byte_sync <= 1'b0;
-        
-        data_in_next <= {data_in_next[6:0], mosi}; 
-
-        data_out_reg <= {data_out_reg[6:0], 1'b0};
-
-        if (bit_counter == 3'd7) begin
-            bit_counter <= 3'd0;
-            data_in <= data_in_next;
-            data_out_reg <= data_out;
-            byte_sync <= 1'b1;
+    // === INPUT SHIFT (sample MOSI on rising edge) ===
+    always @(posedge sclk or posedge cs_n or negedge rst_n) begin
+        if (!rst_n) begin
+            shifter_in <= 8'h00;
+            data_in    <= 8'h00;
+            bit_cnt    <= 3'd0;
+            byte_sync  <= 1'b0;
+        end else if (cs_n) begin
+            bit_cnt   <= 3'd0;
+            byte_sync <= 1'b0;
         end else begin
-            bit_counter <= bit_counter + 3'd1;
-        end
-    end else begin
-        bit_counter <= 3'd0;
-        byte_sync <= 1'b0;
-    end
-end
+            shifter_in <= {shifter_in[6:0], mosi};
 
-assign miso = data_out_reg[7]; 
+            if (bit_cnt == 3'd7) begin
+                data_in   <= {shifter_in[6:0], mosi};
+                byte_sync <= 1'b1;      // pulse (în sclk domain)
+                bit_cnt   <= 3'd0;
+            end else begin
+                byte_sync <= 1'b0;
+                bit_cnt   <= bit_cnt + 1'b1;
+            end
+        end
+    end
+
+    // === OUTPUT SHIFT (update MISO on falling edge) ===
+    always @(negedge sclk or posedge cs_n or negedge rst_n) begin
+        if (!rst_n) begin
+            shifter_out <= 8'h00;
+            miso        <= 1'b0;
+        end else if (cs_n) begin
+            shifter_out <= data_out;   // preload next byte when CS goes high
+            miso        <= data_out[7];
+        end else begin
+            miso        <= shifter_out[7];
+            shifter_out <= {shifter_out[6:0], 1'b0};
+        end
+    end
 
 endmodule

@@ -1,69 +1,76 @@
 module instr_dcd (
     input clk,
     input rst_n,
+
+    // from SPI bridge
     input byte_sync,
-    input[7:0] data_in,
-    output reg data_out,
+    input [7:0] data_in,
+    output reg [7:0] data_out,
+
+    // register interface
     output reg read,
     output reg write,
-    output reg[5:0] addr,
-    input[7:0] data_read,
-    output reg[7:0] data_write
+    output reg [5:0] addr,
+    input  [7:0] data_read,
+    output reg [7:0] data_write
 );
 
-localparam IDLE = 2'd0;
-localparam WAIT_DATA = 2'd1;
+    localparam IDLE      = 1'b0;
+    localparam WAIT_DATA = 1'b1;
 
-reg[1:0] state, next_state;
-reg[7:0] setup_byte;
-reg write_pulse;
-reg read_pulse;
+    reg state;
+    reg is_write;
+    reg [5:0] saved_addr;
 
-always @(*) begin
-    next_state = state;
-    read_pulse = 1'b0;
-    write_pulse = 1'b0;
-    addr = setup_byte[5:0];
-    data_write = 8'h00;
-    data_out = data_read;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            state      <= IDLE;
+            read       <= 1'b0;
+            write      <= 1'b0;
+            addr       <= 6'h00;
+            data_write <= 8'h00;
+            data_out   <= 8'h00;
+            is_write   <= 1'b0;
+            saved_addr <= 6'h00;
+        end else begin
+            // defaults
+            read  <= 1'b0;
+            write <= 1'b0;
 
-    case (state)
-        IDLE: begin
             if (byte_sync) begin
-                if (data_in[7] == 1'b1) begin
-                    next_state = WAIT_DATA;
-                end else begin
-                    read_pulse = 1'b1;
-                    next_state = IDLE;
-                end
-            end
-        end
-        WAIT_DATA: begin
-            if (byte_sync) begin
-                write_pulse = 1'b1;
-                data_write = data_in;
-                next_state = IDLE;
-            end
-        end
-        default: next_state = IDLE;
-    endcase
-end
+                case (state)
 
-always @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-        state <= IDLE;
-        read <= 1'b0;
-        write <= 1'b0;
-        setup_byte <= 8'h00;
-    end else begin
-        state <= next_state;
-        read <= read_pulse;
-        write <= write_pulse;
+                    // =====================
+                    // FIRST BYTE (CMD)
+                    // =====================
+                    IDLE: begin
+                        is_write   <= data_in[7];
+                        saved_addr <= data_in[5:0];
+                        addr       <= data_in[5:0];
 
-        if (state == IDLE && byte_sync) begin
-            setup_byte <= data_in;
+                        if (data_in[7] == 1'b0) begin
+                            // READ
+                            read     <= 1'b1;
+                            data_out <= data_read;
+                        end else begin
+                            // WRITE expect data byte
+                            state <= WAIT_DATA;
+                        end
+                    end
+
+                    // =====================
+                    // SECOND BYTE (DATA)
+                    // =====================
+                    WAIT_DATA: begin
+                        data_write <= data_in;
+                        addr       <= saved_addr;
+                        write      <= 1'b1;
+                        state      <= IDLE;
+                    end
+
+                endcase
+            end
         end
     end
-end
 
 endmodule
